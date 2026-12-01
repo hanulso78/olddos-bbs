@@ -965,6 +965,25 @@ void show_board(pugi::xml_node node)
 	}
 }
 
+// 목록 순서 (FAMILY DESC, ORDERBY ASC) 에서 바로 아래 (next) / 위 글의 번호. 없으면 0
+static int neighbor_article(const char *table_name, int no, bool next)
+{
+	char sql[1024];
+	snprintf(sql, sizeof(sql), "SELECT FAMILY, ORDERBY FROM %s WHERE NO=%d", table_name, no);
+	std::vector<std::map<std::string, std::string> > r = database::fetch_rows(sql);
+	if ( r.empty() ) return 0;
+	int f = atoi(r[0]["FAMILY"].c_str()), o = atoi(r[0]["ORDERBY"].c_str());
+	if ( next ) {
+		snprintf(sql, sizeof(sql), "SELECT NO FROM %s WHERE (FAMILY=%d AND ORDERBY>%d) OR FAMILY<%d "
+			"ORDER BY FAMILY DESC, ORDERBY ASC LIMIT 1", table_name, f, o, f);
+	} else {
+		snprintf(sql, sizeof(sql), "SELECT NO FROM %s WHERE (FAMILY=%d AND ORDERBY<%d) OR FAMILY>%d "
+			"ORDER BY FAMILY ASC, ORDERBY DESC LIMIT 1", table_name, f, o, f);
+	}
+	r = database::fetch_rows(sql);
+	return r.empty() ? 0 : atoi(r[0]["NO"].c_str());
+}
+
 void show_article(char *table_name, int board_page_count, int board_page_no, 
 	char *title, int no, bool attachment, bool reply, bool *is_dir)
 {
@@ -1141,6 +1160,31 @@ void show_article(char *table_name, int board_page_count, int board_page_no,
 		prompt(cmd, true, true);
 
 		std::vector<std::string> args = split_string(std::string(cmd), ' ');
+
+		// 다음 글 (+) / 이전 글 (-): 목록에서 아래 / 위 글로. 마지막 쪽에서 엔터도 다음 글
+		bool last_page = offset + show_max_line >= (int)lines.size();
+		int go_to = 0;
+		if ( args.size() == 0 && last_page ) go_to = 1;
+		if ( args.size() > 0 && (args[0] == "+" || args[0] == "-") ) go_to = args[0] == "+" ? 1 : -1;
+		if ( go_to != 0 ) {
+			int other = neighbor_article(table_name, no, go_to > 0);
+			if ( other == 0 ) {
+				printf("\r\n%s 글이 없습니다. (P: 목록으로)", go_to > 0 ? "다음" : "이전");
+				printf("\r\n[Enter] 를 누르세요.");
+				press_enter();
+				continue;
+			}
+			no = other;
+			offset = 0;
+			offset_attach = 0;
+			page_no = 1;
+			jump_last = false;
+			// 게시글 작성자와 다를경우만 조회수 증가
+			if ( !database::check_same_author(table_name, no, login_user_id) ) {
+				database::increase_hit(table_name, no);
+			}
+			continue;
+		}
 
 		// 엔터만 입력이 되었을경우 글의 다음 페이지를 보여준다.
 		if ( args.size() == 0 ) {
