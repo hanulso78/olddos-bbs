@@ -1161,15 +1161,17 @@ void show_article(char *table_name, int board_page_count, int board_page_no,
 
 		std::vector<std::string> args = split_string(std::string(cmd), ' ');
 
-		// 다음 글 (+) / 이전 글 (-): 목록에서 아래 / 위 글로. 마지막 쪽에서 엔터도 다음 글
+		// PC통신처럼 N 다음 글 (아랫글), A 윗글 (이전 글). + / - 도 같다. 마지막 쪽에서 엔터도 다음 글
+		// (글 안의 다음 쪽은 엔터, 이전 쪽은 B)
 		bool last_page = offset + show_max_line >= (int)lines.size();
 		int go_to = 0;
 		if ( args.size() == 0 && last_page ) go_to = 1;
-		if ( args.size() > 0 && (args[0] == "+" || args[0] == "-") ) go_to = args[0] == "+" ? 1 : -1;
+		if ( args.size() > 0 && (args[0] == "+" || !strcasecmp(args[0].c_str(), "n")) ) go_to = 1;
+		if ( args.size() > 0 && (args[0] == "-" || !strcasecmp(args[0].c_str(), "a")) ) go_to = -1;
 		if ( go_to != 0 ) {
 			int other = neighbor_article(table_name, no, go_to > 0);
 			if ( other == 0 ) {
-				printf("\r\n%s 글이 없습니다. (P: 목록으로)", go_to > 0 ? "다음" : "이전");
+				printf("\r\n%s이 없습니다. (P: 목록으로)", go_to > 0 ? "다음 글" : "윗글");
 				printf("\r\n[Enter] 를 누르세요.");
 				press_enter();
 				continue;
@@ -1525,12 +1527,6 @@ void show_article(char *table_name, int board_page_count, int board_page_no,
 			}
 
 			
-			// 본문의 다음 페이지를 보여준다.
-			if ( !strcasecmp(args[0].c_str(), "n") ) {
-				offset += show_max_line;
-				page_no += 1;
-			}
-
 			// 본문의 이전 페이지를 보여준다.
 			if ( !strcasecmp(args[0].c_str(), "b") ) {
 				offset -= show_max_line;
